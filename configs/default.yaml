@@ -1,0 +1,174 @@
+# Default configuration for Diabetic Retinopathy Detection
+
+# =============================================================================
+# PROJECT SETTINGS
+# =============================================================================
+project:
+  name: "dr_copilot"
+  seed: 42
+  device: "cuda"  # "cuda" or "cpu"
+  
+# =============================================================================
+# TASK CONFIGURATION
+# =============================================================================
+task:
+  name: "aptos_binary"  # Task identifier
+  num_classes: 2  # 2 for binary, 5 for multi-class
+  class_names: ["No DR", "DR Present"]  # Class names for reporting
+  
+  # Label mapping (original APTOS labels -> task labels)
+  # APTOS: 0=No DR, 1=Mild, 2=Moderate, 3=Severe, 4=Proliferative
+  # Binary: 0=No DR, 1=DR Present (merge 1,2,3,4)
+  label_mapping:
+    0: 0  # No DR -> No DR
+    1: 1  # Mild -> DR Present
+    2: 1  # Moderate -> DR Present
+    3: 1  # Severe -> DR Present
+    4: 1  # Proliferative -> DR Present
+
+# =============================================================================
+# DATA CONFIGURATION
+# =============================================================================
+data:
+  # Paths
+  data_dir: "data/aptos2019"
+  train_csv: "data/aptos2019/train.csv"
+  image_col: "id_code"
+  label_col: "diagnosis"
+  image_dir: "data/aptos2019/train_images"
+  
+  # Image preprocessing
+  image_size: 224  # Input size for model
+  
+  # Data augmentation
+  augmentation:
+    enabled: true
+    horizontal_flip_prob: 0.5
+    vertical_flip_prob: 0.3
+    rotation_degrees: 15
+    brightness_limit: 0.2
+    contrast_limit: 0.2
+    
+  # Normalization (ImageNet stats for pretrained models)
+  normalize:
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+
+  # Train/val/test split
+  split:
+    train_ratio: 0.7
+    val_ratio: 0.15
+    test_ratio: 0.15
+    stratify: true  # Maintain class distribution
+    
+  # Class imbalance handling
+  class_balancing:
+    method: "weighted_sampler"  # Options: "weighted_sampler", "weighted_loss", "focal_loss", "none"
+    # For focal loss
+    focal_loss:
+      gamma: 2.0
+      alpha: null  # Auto-compute from class distribution
+
+# =============================================================================
+# MODEL CONFIGURATION
+# =============================================================================
+model:
+  # Backbone architecture
+  backbone: "resnet50"  # Options: "resnet50", "efficientnet_b0", "efficientnet_b3"
+  pretrained: true
+  
+  # Fine-tuning strategy
+  freeze_backbone: false
+  freeze_until_layer: null  # Freeze layers up to this index (null = train all)
+  
+  # Classification head
+  classifier:
+    hidden_dim: 512
+    dropout: 0.5
+    num_hidden_layers: 1  # 0 = linear classifier, 1 = MLP with 1 hidden layer
+    activation: "relu"  # "relu", "leaky_relu", "gelu"
+    use_batch_norm: true
+
+# =============================================================================
+# TRAINING CONFIGURATION
+# =============================================================================
+training:
+  batch_size: 32
+  num_epochs: 50
+  num_workers: 4  # DataLoader workers
+  
+  # Optimizer
+  optimizer:
+    name: "AdamW"  # "Adam", "AdamW", "SGD"
+    lr: 1e-4
+    weight_decay: 1e-5
+    
+  # Learning rate scheduler
+  scheduler:
+    name: "CosineAnnealingLR"  # "CosineAnnealingLR", "StepLR", "ReduceLROnPlateau"
+    T_max: 50  # For CosineAnnealingLR (should match num_epochs)
+    eta_min: 1e-6
+    
+  # Early stopping (focused on validation sensitivity)
+  early_stopping:
+    enabled: true
+    monitor: "val_recall"  # Metric to monitor: "val_recall", "val_auc", "val_loss"
+    mode: "max"  # "max" for metrics to maximize, "min" for loss
+    patience: 10
+    min_delta: 0.001
+    
+  # Checkpoint saving
+  checkpoint:
+    save_best: true
+    save_last: true
+    metric: "val_recall"  # Save best model based on this metric
+
+# =============================================================================
+# EVALUATION CONFIGURATION
+# =============================================================================
+evaluation:
+  batch_size: 64
+  num_workers: 4
+  
+  # Metrics to compute
+  metrics:
+    - "accuracy"
+    - "precision"
+    - "recall"
+    - "f1"
+    - "auc_roc"
+    - "confusion_matrix"
+    
+  # Threshold for binary classification
+  threshold: 0.5
+  
+  # Detailed analysis
+  save_predictions: true
+  analyze_false_negatives: true
+
+# =============================================================================
+# INFERENCE CONFIGURATION
+# =============================================================================
+inference:
+  batch_size: 1
+  device: "cuda"
+  
+  # Grad-CAM settings
+  gradcam:
+    enabled: true
+    target_layer: "layer4"  # Last conv layer for ResNet50
+    # For EfficientNet, use "features" or specific block
+    
+# =============================================================================
+# OUTPUT CONFIGURATION
+# =============================================================================
+output:
+  base_dir: "outputs"
+  save_predictions: true
+  save_gradcam: true
+  log_interval: 10  # Log every N batches
+  
+  # Visualization
+  plot_confusion_matrix: true
+  plot_roc_curve: true
+  plot_training_curves: true

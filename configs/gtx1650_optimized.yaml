@@ -1,0 +1,121 @@
+# 🎮 CONFIGURATION OPTIMISÉE POUR GTX 1650 (4GB VRAM)
+# Ryzen 5 + 16GB RAM
+
+project:
+  name: "dr_gtx1650_optimized"
+  seed: 42
+  device: "cuda"
+
+task:
+  name: "aptos_binary"
+  num_classes: 2
+  class_names: ["No DR", "DR Present"]
+  label_mapping:
+    0: 0
+    1: 1
+    2: 1
+    3: 1
+    4: 1
+
+data:
+  data_dir: "data/aptos2019"
+  train_csv: "data/aptos2019/train.csv"
+  image_col: "id_code"
+  label_col: "diagnosis"
+  image_dir: "data/aptos2019/train_images"
+  
+  image_size: 224
+  
+  augmentation:
+    enabled: true
+    horizontal_flip_prob: 0.5
+    vertical_flip_prob: 0.3
+    rotation_degrees: 15
+    brightness_limit: 0.15
+    contrast_limit: 0.15
+    
+  normalize:
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+
+  split:
+    train_ratio: 0.7
+    val_ratio: 0.15
+    test_ratio: 0.15
+    stratify: true
+    
+  class_balancing:
+    method: "focal"  # Meilleur pour datasets déséquilibrés
+    focal_loss:
+      gamma: 2.0
+      alpha: null
+
+model:
+  backbone: "efficientnet_b0"  # Plus léger que ResNet50, meilleur pour GTX 1650
+  pretrained: true
+  freeze_backbone: false
+  freeze_until_layer: null
+  
+  classifier:
+    hidden_dim: 256  # Réduit pour économiser VRAM
+    dropout: 0.5
+    num_hidden_layers: 1
+    activation: "relu"
+    use_batch_norm: true
+
+training:
+  batch_size: 8  # ⚠️ IMPORTANT: Ne pas dépasser 8 avec GTX 1650 (4GB)
+  num_epochs: 100
+  num_workers: 4
+  
+  optimizer:
+    name: "AdamW"
+    lr: 0.0001
+    weight_decay: 0.01
+    
+  scheduler:
+    name: "CosineAnnealingLR"
+    T_max: 100
+    eta_min: 0.000001
+    
+  early_stopping:
+    enabled: true
+    monitor: "val_recall"  # 🎯 Priorité: SENSIBILITÉ
+    mode: "max"
+    patience: 15
+    min_delta: 0.001
+    
+  checkpoint:
+    save_best: true
+    save_last: true
+    metric: "val_recall"
+
+evaluation:
+  batch_size: 16
+  num_workers: 4
+  metrics:
+    - "accuracy"
+    - "precision"
+    - "recall"
+    - "f1"
+    - "auc_roc"
+    - "confusion_matrix"
+  threshold: 0.5
+  save_predictions: true
+  analyze_false_negatives: true
+
+inference:
+  batch_size: 1
+  device: "cuda"
+  gradcam:
+    enabled: true
+    target_layer: "features"  # Pour EfficientNet
+
+output:
+  base_dir: "outputs"
+  save_predictions: true
+  save_gradcam: true
+  log_interval: 10
+  plot_confusion_matrix: true
+  plot_roc_curve: true
+  plot_training_curves: true
